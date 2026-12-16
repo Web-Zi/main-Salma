@@ -1,45 +1,509 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الفرع الرئيسي - نظام الجرد</title>
-    <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SALMA MANAGEMENT</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    font-family:Arial,sans-serif;
+    background:#f2f6fc;
+    color:#172b4d;
+}
+header{
+    background:#155eef;
+    color:white;
+    padding:20px;
+    text-align:center;
+}
+.container{
+    max-width:1100px;
+    margin:25px auto;
+    padding:15px;
+}
+.card{
+    background:white;
+    padding:22px;
+    border-radius:14px;
+    margin-bottom:20px;
+    box-shadow:0 3px 15px #00000010;
+}
+input,select,textarea,button{
+    width:100%;
+    padding:12px;
+    margin:7px 0;
+    border:1px solid #d0d5dd;
+    border-radius:8px;
+    font-size:15px;
+}
+button{
+    background:#155eef;
+    color:white;
+    border:none;
+    cursor:pointer;
+    font-weight:bold;
+}
+button:hover{opacity:.9}
+.danger{background:#d92d20}
+.success{background:#039855}
+.hidden{display:none}
+.tabs{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+}
+.tabs button{flex:1;min-width:120px}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:15px;
+    background:white;
+}
+th,td{
+    padding:12px;
+    border-bottom:1px solid #eee;
+    text-align:center;
+}
+th{background:#eff4ff}
+.message{margin:10px 0;color:#d92d20}
+@media(max-width:600px){
+    table{font-size:12px}
+    th,td{padding:7px}
+}
+</style>
 </head>
-<body class="light-mode">
 
-    <!-- Login Modal (Ensured visible on start) -->
-    <div id="hq-login-screen" class="modal-overlay" style="display: flex;">
-        <div class="modal-box">
-            <h2>🏢 الفرع الرئيسي - تسجيل الدخول</h2>
-            <p>يرجى إدخال كلمة المرور للوصول إلى لوحة التقارير</p>
-            <input type="password" id="hq-app-password" placeholder="كلمة المرور (الافتراضية: 0000)" class="styled-input">
-            <button onclick="unlockHQApp()" class="btn-primary" style="width: 100%; margin-top: 10px; padding: 10px; cursor: pointer;">دخول</button>
-        </div>
-    </div>
+<body>
 
-    <!-- Dashboard Main View (Hidden initially) -->
-    <div id="hq-dashboard" class="hidden container">
-        <header class="top-bar">
-            <div class="header-titles">
-                <h1>🏢 لوحة تحكم الفرع الرئيسي</h1>
-                <p>متابعة تقارير الجرد المستلمة من الفروع</p>
-            </div>
-            <div class="header-actions">
-                <button onclick="toggleTheme()" class="btn-icon" title="تغيير المظهر">🌙/☀️</button>
-                <button onclick="fetchAndRenderReports()" class="btn-secondary">🔄 تحديث</button>
-                <button onclick="changeHQPassword()" class="btn-secondary">⚙️ تغيير كلمة المرور</button>
-                <button onclick="clearAllReports()" class="btn-danger">🗑️ مسح جميع التقارير</button>
-            </div>
-        </header>
+<header>
+    <h1>SALMA MANAGEMENT</h1>
+    <p>نظام إدارة المخزون المركزي</p>
+</header>
 
-        <main class="content-area">
-            <div id="reports-list" class="reports-grid">
-                <p style="text-align: center; color: var(--text-muted); font-weight: bold;">جاري تحميل التقارير...</p>
-            </div>
-        </main>
-    </div>
+<div class="container">
 
-    <script src="script.js"></script>
+<!-- LOGIN -->
+<section id="login" class="card">
+    <h2>تسجيل دخول الإدارة</h2>
+    <input id="email" type="email" placeholder="البريد الإلكتروني">
+    <input id="password" type="password" placeholder="كلمة المرور">
+    <button onclick="login()">تسجيل الدخول</button>
+    <p id="loginMsg" class="message"></p>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="hidden">
+
+<div class="card">
+    <h2>لوحة التحكم</h2>
+    <p>مرحباً بك في SALMA MANAGEMENT</p>
+    <button class="danger" onclick="logout()">تسجيل الخروج</button>
+</div>
+
+<div class="card tabs">
+    <button onclick="showTab('reports')">التقارير</button>
+    <button onclick="showTab('branches')">إدارة الفروع</button>
+    <button onclick="showTab('catalog')">الأصناف والتصنيفات</button>
+</div>
+
+<!-- REPORTS -->
+<div id="reports" class="card">
+    <h2>تقارير الفروع</h2>
+
+    <select id="statusFilter" onchange="loadReports()">
+        <option value="">كل الحالات</option>
+        <option value="pending">قيد المراجعة</option>
+        <option value="approved">معتمد</option>
+        <option value="rejected">مرفوض</option>
+    </select>
+
+    <div id="reportsList">جاري تحميل التقارير...</div>
+</div>
+
+<!-- BRANCHES -->
+<div id="branches" class="card hidden">
+    <h2>إنشاء حساب فرع جديد</h2>
+
+    <input id="branchName" placeholder="اسم الفرع">
+    <input id="managerName" placeholder="اسم المدير">
+    <input id="managerPhone" placeholder="رقم الهاتف">
+    <input id="branchUsername" placeholder="اسم المستخدم">
+    <input id="branchPassword" type="password" placeholder="كلمة المرور">
+
+    <button onclick="createBranch()">إنشاء الحساب</button>
+    <p id="branchMsg"></p>
+</div>
+
+<!-- CATALOG -->
+<div id="catalog" class="card hidden">
+
+    <h2>إضافة تصنيف</h2>
+    <input id="categoryName" placeholder="اسم التصنيف">
+    <button onclick="addCategory()">إضافة التصنيف</button>
+
+    <hr>
+
+    <h2>إضافة صنف</h2>
+    <select id="categorySelect"></select>
+    <input id="itemName" placeholder="اسم الصنف">
+    <input id="itemUnit" placeholder="الوحدة (قطعة، كجم...)">
+    <button onclick="addItem()">إضافة الصنف</button>
+
+    <div id="catalogList"></div>
+</div>
+
+</section>
+</div>
+
+<script>
+const SUPABASE_URL = "https://kpyjlylspdvqsrupdenw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_xYZHKgLikccmMv82ZR1uCA_59-7Lyv8";
+
+const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+let currentUser = null;
+let profile = null;
+
+async function login(){
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    const msg = document.getElementById("loginMsg");
+    msg.textContent = "جاري تسجيل الدخول...";
+
+    const {data,error} = await db.auth.signInWithPassword({
+        email,
+        password
+    });
+
+    if(error){
+        msg.textContent = error.message;
+        return;
+    }
+
+    currentUser = data.user;
+
+    const {data:p,error:profileError} = await db
+        .from("profiles")
+        .select("*")
+        .eq("id",currentUser.id)
+        .single();
+
+    if(profileError || !p || p.role !== "management" || !p.is_active){
+        await db.auth.signOut();
+        msg.textContent = "هذا الحساب ليس حساب إدارة.";
+        return;
+    }
+
+    profile = p;
+
+    document.getElementById("login").classList.add("hidden");
+    document.getElementById("dashboard").classList.remove("hidden");
+
+    await loadReports();
+    await loadCategories();
+    await loadCatalog();
+}
+
+async function logout(){
+    await db.auth.signOut();
+    location.reload();
+}
+
+function showTab(id){
+    ["reports","branches","catalog"].forEach(x=>{
+        document.getElementById(x).classList.add("hidden");
+    });
+    document.getElementById(id).classList.remove("hidden");
+}
+
+async function loadReports(){
+    const status = document.getElementById("statusFilter").value;
+
+    let query = db
+        .from("inventory_reports")
+        .select("*")
+        .order("created_at",{ascending:false});
+
+    if(status) query = query.eq("status",status);
+
+    const {data,error} = await query;
+
+    const container = document.getElementById("reportsList");
+
+    if(error){
+        container.textContent = error.message;
+        return;
+    }
+
+    if(!data.length){
+        container.textContent = "لا توجد تقارير حتى الآن.";
+        return;
+    }
+
+    container.innerHTML = "";
+
+    for(const report of data){
+        const {data:lines} = await db
+            .from("inventory_report_items")
+            .select("*")
+            .eq("report_id",report.id)
+            .order("sort_order");
+
+        const box = document.createElement("div");
+        box.className = "card";
+
+        const title = document.createElement("h3");
+        title.textContent = report.branch_name_snapshot || "فرع";
+        box.appendChild(title);
+
+        const info = document.createElement("p");
+        info.textContent =
+            "التاريخ: " + report.inventory_date +
+            " | المدير: " + (report.manager_name_snapshot || "-") +
+            " | الحالة: " + report.status;
+        box.appendChild(info);
+
+        const table = document.createElement("table");
+        table.innerHTML = `
+            <tr>
+                <th>التصنيف</th>
+                <th>الصنف</th>
+                <th>المستلم</th>
+                <th>الموجود</th>
+                <th>ملاحظات</th>
+            </tr>`;
+
+        (lines || []).forEach(line=>{
+            const tr = document.createElement("tr");
+
+            [
+                line.category_name_snapshot,
+                line.item_name_snapshot,
+                line.quantity_received,
+                line.quantity_counted,
+                line.notes || ""
+            ].forEach(value=>{
+                const td = document.createElement("td");
+                td.textContent = value ?? "-";
+                tr.appendChild(td);
+            });
+
+            table.appendChild(tr);
+        });
+
+        box.appendChild(table);
+
+        if(report.notes){
+            const notes = document.createElement("p");
+            notes.textContent = "ملاحظات الفرع: " + report.notes;
+            box.appendChild(notes);
+        }
+
+        if(report.rejection_reason){
+            const reason = document.createElement("p");
+            reason.textContent = "سبب الرفض: " + report.rejection_reason;
+            box.appendChild(reason);
+        }
+
+        if(report.status === "pending"){
+            const approve = document.createElement("button");
+            approve.className = "success";
+            approve.textContent = "اعتماد التقرير";
+            approve.onclick = ()=>reviewReport(report.id,"approved");
+            box.appendChild(approve);
+
+            const reject = document.createElement("button");
+            reject.className = "danger";
+            reject.textContent = "رفض التقرير";
+            reject.onclick = ()=>reviewReport(report.id,"rejected");
+            box.appendChild(reject);
+        }
+
+        const print = document.createElement("button");
+        print.textContent = "طباعة / PDF";
+        print.onclick = ()=>{
+            const w = window.open("","_blank");
+            w.document.write("<html dir='rtl'><meta charset='UTF-8'><body>");
+            w.document.write(box.innerHTML);
+            w.document.write("</body></html>");
+            w.document.close();
+            w.print();
+        };
+        box.appendChild(print);
+
+        container.appendChild(box);
+    }
+}
+
+async function reviewReport(id,status){
+    let reason = null;
+
+    if(status === "rejected"){
+        reason = prompt("اكتب سبب الرفض:");
+        if(!reason || !reason.trim()) return;
+    }
+
+    const {error} = await db
+        .from("inventory_reports")
+        .update({
+            status,
+            rejection_reason: reason,
+            reviewed_by: currentUser.id,
+            reviewed_at: new Date().toISOString()
+        })
+        .eq("id",id)
+        .eq("status","pending");
+
+    if(error){
+        alert(error.message);
+        return;
+    }
+
+    alert(status === "approved" ? "تم اعتماد التقرير" : "تم رفض التقرير");
+    await loadReports();
+}
+
+async function createBranch(){
+    const data = {
+        branch_name: document.getElementById("branchName").value.trim(),
+        manager_name: document.getElementById("managerName").value.trim(),
+        manager_phone: document.getElementById("managerPhone").value.trim(),
+        username: document.getElementById("branchUsername").value.trim(),
+        password: document.getElementById("branchPassword").value
+    };
+
+    const msg = document.getElementById("branchMsg");
+    msg.textContent = "جاري إنشاء الحساب...";
+
+    const {data:result,error} = await db.functions.invoke(
+        "create-branch-user",
+        {body:data}
+    );
+
+    if(error || result?.error){
+        msg.textContent = result?.error || error.message;
+        return;
+    }
+
+    msg.textContent = "تم إنشاء حساب الفرع بنجاح.";
+
+    ["branchName","managerName","managerPhone","branchUsername","branchPassword"]
+        .forEach(id=>document.getElementById(id).value="");
+}
+
+async function loadCategories(){
+    const {data,error} = await db
+        .from("inventory_categories")
+        .select("*")
+        .eq("is_active",true)
+        .order("sort_order");
+
+    if(error) return;
+
+    const select = document.getElementById("categorySelect");
+    select.innerHTML = "";
+
+    (data || []).forEach(cat=>{
+        const option = document.createElement("option");
+        option.value = cat.id;
+        option.textContent = cat.name;
+        select.appendChild(option);
+    });
+}
+
+async function addCategory(){
+    const name = document.getElementById("categoryName").value.trim();
+    if(!name) return alert("اكتب اسم التصنيف");
+
+    const {error} = await db
+        .from("inventory_categories")
+        .insert({name});
+
+    if(error) return alert(error.message);
+
+    document.getElementById("categoryName").value = "";
+    await loadCategories();
+    await loadCatalog();
+}
+
+async function addItem(){
+    const category_id = document.getElementById("categorySelect").value;
+    const name = document.getElementById("itemName").value.trim();
+    const unit = document.getElementById("itemUnit").value.trim() || "قطعة";
+
+    if(!category_id || !name) return alert("أكمل البيانات");
+
+    const {error} = await db
+        .from("inventory_items")
+        .insert({category_id,name,unit});
+
+    if(error) return alert(error.message);
+
+    document.getElementById("itemName").value = "";
+    document.getElementById("itemUnit").value = "";
+
+    await loadCatalog();
+}
+
+async function loadCatalog(){
+    const {data,error} = await db
+        .from("inventory_items")
+        .select("id,name,unit,is_active,inventory_categories(name)")
+        .order("sort_order");
+
+    const container = document.getElementById("catalogList");
+
+    if(error){
+        container.textContent = error.message;
+        return;
+    }
+
+    container.innerHTML = "<h3>الأصناف الحالية</h3>";
+
+    (data || []).forEach(item=>{
+        const row = document.createElement("p");
+        row.textContent =
+            item.inventory_categories?.name + " — " +
+            item.name + " (" + item.unit + ")";
+
+        const btn = document.createElement("button");
+        btn.className = "danger";
+        btn.textContent = item.is_active ? "أرشفة الصنف" : "الصنف مؤرشف";
+
+        btn.disabled = !item.is_active;
+
+        btn.onclick = async ()=>{
+            if(!confirm("هل تريد أرشفة الصنف؟")) return;
+
+            const {error} = await db
+                .from("inventory_items")
+                .update({is_active:false})
+                .eq("id",item.id);
+
+            if(error) alert(error.message);
+            await loadCatalog();
+        };
+
+        row.appendChild(btn);
+        container.appendChild(row);
+    });
+}
+
+db.auth.onAuthStateChange(async(event,session)=>{
+    if(event === "SIGNED_OUT"){
+        currentUser = null;
+    }
+});
+</script>
+
 </body>
 </html>
