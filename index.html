@@ -160,7 +160,65 @@ th{background:#eff4ff}
     <input id="branchUsername" placeholder="اسم المستخدم">
     <input id="branchPassword" type="password" placeholder="كلمة المرور">
 
-    <button onclick="createBranch()">إنشاء الحساب</button>
+    async function createBranch(){
+    const data = {
+        branch_name: document.getElementById("branchName").value.trim(),
+        manager_name: document.getElementById("managerName").value.trim(),
+        manager_phone: document.getElementById("managerPhone").value.trim(),
+        username: document.getElementById("branchUsername").value.trim().toLowerCase(),
+        password: document.getElementById("branchPassword").value
+    };
+
+    const msg = document.getElementById("branchMsg");
+    msg.textContent = "جاري إنشاء الحساب...";
+
+    try {
+        const {data:result,error} = await db.functions.invoke(
+            "create-branch-user",
+            {body:data}
+        );
+
+        if(error){
+            let details = error.message;
+
+            if(error.context){
+                try {
+                    const response = await error.context.clone().json();
+                    details = response.error || JSON.stringify(response);
+                } catch(e) {}
+            }
+
+            msg.textContent = "خطأ: " + details;
+            console.error("Create branch error:",error);
+            return;
+        }
+
+        if(result?.error){
+            msg.textContent = "خطأ: " + result.error;
+            return;
+        }
+
+        msg.textContent = "تم إنشاء حساب الفرع بنجاح.";
+
+        [
+            "branchName",
+            "managerName",
+            "managerPhone",
+            "branchUsername",
+            "branchPassword"
+        ].forEach(id=>{
+            document.getElementById(id).value = "";
+        });
+
+        if(typeof loadBranches === "function"){
+            await loadBranches();
+        }
+
+    } catch(error){
+        msg.textContent = "خطأ: " + error.message;
+        console.error(error);
+    }
+}
     <p id="branchMsg"></p>
 </div>
 
