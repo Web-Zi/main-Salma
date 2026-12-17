@@ -69,6 +69,7 @@ button{
     font-weight:bold;
 }
 button:hover{opacity:.9}
+button:disabled{opacity:.5;cursor:not-allowed}
 .danger{background:#d92d20}
 .success{background:#039855}
 .hidden{display:none}
@@ -112,7 +113,6 @@ th{background:#eff4ff}
 
 <div class="container">
 
-<!-- LOGIN -->
 <section id="login" class="card">
     <h2>تسجيل دخول الإدارة</h2>
     <input id="email" type="email" placeholder="البريد الإلكتروني">
@@ -121,7 +121,6 @@ th{background:#eff4ff}
     <p id="loginMsg" class="message"></p>
 </section>
 
-<!-- DASHBOARD -->
 <section id="dashboard" class="hidden">
 
 <div class="card">
@@ -136,7 +135,6 @@ th{background:#eff4ff}
     <button onclick="showTab('catalog')">الأصناف والتصنيفات</button>
 </div>
 
-<!-- REPORTS -->
 <div id="reports" class="card">
     <h2>تقارير الفروع</h2>
 
@@ -150,8 +148,8 @@ th{background:#eff4ff}
     <div id="reportsList">جاري تحميل التقارير...</div>
 </div>
 
-<!-- BRANCHES -->
 <div id="branches" class="card hidden">
+
     <h2>إنشاء حساب فرع جديد</h2>
 
     <input id="branchName" placeholder="اسم الفرع">
@@ -160,11 +158,17 @@ th{background:#eff4ff}
     <input id="branchUsername" placeholder="اسم المستخدم">
     <input id="branchPassword" type="password" placeholder="كلمة المرور">
 
-    <button onclick="createBranch()">إنشاء الحساب</button>
-    <p id="branchMsg"></p>
+    <button id="createBranchBtn" onclick="createBranch()">إنشاء الحساب</button>
+    <p id="branchMsg" class="message"></p>
+
+    <hr>
+
+    <h2>الفروع المسجلة</h2>
+    <button onclick="loadBranches()">تحديث القائمة</button>
+    <div id="branchesList">اضغط تحديث القائمة لعرض الفروع.</div>
+
 </div>
 
-<!-- CATALOG -->
 <div id="catalog" class="card hidden">
 
     <h2>إضافة تصنيف</h2>
@@ -197,7 +201,10 @@ const db = window.supabase.createClient(
 let currentUser = null;
 let profile = null;
 
+
+// LOGIN
 async function login(){
+
     const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value;
 
@@ -223,7 +230,9 @@ async function login(){
         .single();
 
     if(profileError || !p || p.role !== "management" || !p.is_active){
+
         await db.auth.signOut();
+
         msg.textContent = "هذا الحساب ليس حساب إدارة.";
         return;
     }
@@ -238,19 +247,32 @@ async function login(){
     await loadCatalog();
 }
 
+
+// LOGOUT
 async function logout(){
     await db.auth.signOut();
     location.reload();
 }
 
+
+// TABS
 function showTab(id){
+
     ["reports","branches","catalog"].forEach(x=>{
         document.getElementById(x).classList.add("hidden");
     });
+
     document.getElementById(id).classList.remove("hidden");
+
+    if(id === "branches"){
+        loadBranches();
+    }
 }
 
+
+// REPORTS
 async function loadReports(){
+
     const status = document.getElementById("statusFilter").value;
 
     let query = db
@@ -258,7 +280,9 @@ async function loadReports(){
         .select("*")
         .order("created_at",{ascending:false});
 
-    if(status) query = query.eq("status",status);
+    if(status){
+        query = query.eq("status",status);
+    }
 
     const {data,error} = await query;
 
@@ -269,7 +293,7 @@ async function loadReports(){
         return;
     }
 
-    if(!data.length){
+    if(!data || !data.length){
         container.textContent = "لا توجد تقارير حتى الآن.";
         return;
     }
@@ -277,6 +301,7 @@ async function loadReports(){
     container.innerHTML = "";
 
     for(const report of data){
+
         const {data:lines} = await db
             .from("inventory_report_items")
             .select("*")
@@ -291,13 +316,16 @@ async function loadReports(){
         box.appendChild(title);
 
         const info = document.createElement("p");
+
         info.textContent =
             "التاريخ: " + report.inventory_date +
             " | المدير: " + (report.manager_name_snapshot || "-") +
             " | الحالة: " + report.status;
+
         box.appendChild(info);
 
         const table = document.createElement("table");
+
         table.innerHTML = `
             <tr>
                 <th>التصنيف</th>
@@ -305,9 +333,11 @@ async function loadReports(){
                 <th>المستلم</th>
                 <th>الموجود</th>
                 <th>ملاحظات</th>
-            </tr>`;
+            </tr>
+        `;
 
         (lines || []).forEach(line=>{
+
             const tr = document.createElement("tr");
 
             [
@@ -317,9 +347,11 @@ async function loadReports(){
                 line.quantity_counted,
                 line.notes || ""
             ].forEach(value=>{
+
                 const td = document.createElement("td");
                 td.textContent = value ?? "-";
                 tr.appendChild(td);
+
             });
 
             table.appendChild(tr);
@@ -328,53 +360,83 @@ async function loadReports(){
         box.appendChild(table);
 
         if(report.notes){
+
             const notes = document.createElement("p");
             notes.textContent = "ملاحظات الفرع: " + report.notes;
             box.appendChild(notes);
+
         }
 
         if(report.rejection_reason){
+
             const reason = document.createElement("p");
             reason.textContent = "سبب الرفض: " + report.rejection_reason;
             box.appendChild(reason);
+
         }
 
         if(report.status === "pending"){
+
             const approve = document.createElement("button");
             approve.className = "success";
             approve.textContent = "اعتماد التقرير";
             approve.onclick = ()=>reviewReport(report.id,"approved");
+
             box.appendChild(approve);
 
             const reject = document.createElement("button");
             reject.className = "danger";
             reject.textContent = "رفض التقرير";
             reject.onclick = ()=>reviewReport(report.id,"rejected");
+
             box.appendChild(reject);
         }
 
         const print = document.createElement("button");
         print.textContent = "طباعة / PDF";
+
         print.onclick = ()=>{
+
             const w = window.open("","_blank");
-            w.document.write("<html dir='rtl'><meta charset='UTF-8'><body>");
-            w.document.write(box.innerHTML);
-            w.document.write("</body></html>");
+
+            if(!w){
+                alert("اسمح بفتح النوافذ المنبثقة للطباعة.");
+                return;
+            }
+
+            w.document.write(`
+                <html dir="rtl">
+                <head>
+                <meta charset="UTF-8">
+                <title>SALMA Report</title>
+                </head>
+                <body>${box.innerHTML}</body>
+                </html>
+            `);
+
             w.document.close();
             w.print();
-        };
-        box.appendChild(print);
 
+        };
+
+        box.appendChild(print);
         container.appendChild(box);
     }
 }
 
+
+// APPROVE / REJECT
 async function reviewReport(id,status){
+
     let reason = null;
 
     if(status === "rejected"){
+
         reason = prompt("اكتب سبب الرفض:");
-        if(!reason || !reason.trim()) return;
+
+        if(!reason || !reason.trim()){
+            return;
+        }
     }
 
     const {error} = await db
@@ -394,45 +456,92 @@ async function reviewReport(id,status){
     }
 
     alert(status === "approved" ? "تم اعتماد التقرير" : "تم رفض التقرير");
+
     await loadReports();
 }
 
+
+// CREATE BRANCH - FIXED
 async function createBranch(){
-async function createBranch(){
+
     const data = {
+
         branch_name: document.getElementById("branchName").value.trim(),
+
         manager_name: document.getElementById("managerName").value.trim(),
+
         manager_phone: document.getElementById("managerPhone").value.trim(),
+
         username: document.getElementById("branchUsername").value.trim().toLowerCase(),
+
         password: document.getElementById("branchPassword").value
+
     };
 
     const msg = document.getElementById("branchMsg");
-    msg.textContent = "جاري إنشاء الحساب...";
+    const btn = document.getElementById("createBranchBtn");
 
-    try {
+    if(!data.branch_name || !data.manager_name || !data.username || !data.password){
+
+        msg.textContent = "من فضلك املأ جميع البيانات المطلوبة.";
+        return;
+    }
+
+    if(!/^[a-z0-9_]+$/.test(data.username)){
+
+        msg.textContent = "اسم المستخدم يجب أن يحتوي على حروف إنجليزية صغيرة أو أرقام أو _ فقط.";
+        return;
+    }
+
+    if(data.password.length < 8){
+
+        msg.textContent = "كلمة المرور يجب أن تكون 8 أحرف على الأقل.";
+        return;
+    }
+
+    msg.textContent = "جاري إنشاء الحساب...";
+    btn.disabled = true;
+
+    try{
+
         const {data:result,error} = await db.functions.invoke(
             "create-branch-user",
-            {body:data}
+            {
+                body:data
+            }
         );
 
         if(error){
+
             let details = error.message;
 
             if(error.context){
-                try {
+
+                try{
+
                     const response = await error.context.clone().json();
-                    details = response.error || JSON.stringify(response);
-                } catch(e) {}
+
+                    details =
+                        response.error ||
+                        response.message ||
+                        JSON.stringify(response);
+
+                }catch(e){}
+
             }
 
-            msg.textContent = "خطأ: " + details;
+            msg.textContent = "فشل إنشاء الحساب: " + details;
+
             console.error("Create branch error:",error);
+
             return;
         }
 
         if(result?.error){
-            msg.textContent = "خطأ: " + result.error;
+
+            msg.textContent = "فشل إنشاء الحساب: " + result.error;
+            console.error("Function response:",result);
+
             return;
         }
 
@@ -448,71 +557,181 @@ async function createBranch(){
             document.getElementById(id).value = "";
         });
 
-        if(typeof loadBranches === "function"){
-            await loadBranches();
-        }
+        await loadBranches();
 
-    } catch(error){
-        msg.textContent = "خطأ: " + error.message;
-        console.error(error);
+    }catch(error){
+
+        msg.textContent = "حدث خطأ غير متوقع: " + error.message;
+
+        console.error("Unexpected error:",error);
+
+    }finally{
+
+        btn.disabled = false;
+
     }
 }
 
+
+// LOAD BRANCHES
+async function loadBranches(){
+
+    const container = document.getElementById("branchesList");
+
+    container.textContent = "جاري تحميل الفروع...";
+
+    const {data,error} = await db
+        .from("branches")
+        .select("*")
+        .order("created_at",{ascending:false});
+
+    if(error){
+
+        container.textContent = "خطأ في تحميل الفروع: " + error.message;
+        return;
+
+    }
+
+    if(!data || !data.length){
+
+        container.textContent = "لا توجد فروع مسجلة حتى الآن.";
+        return;
+
+    }
+
+    container.innerHTML = "";
+
+    data.forEach(branch=>{
+
+        const box = document.createElement("div");
+        box.className = "card";
+
+        const title = document.createElement("h3");
+
+        title.textContent =
+            branch.branch_name ||
+            branch.name ||
+            "فرع";
+
+        box.appendChild(title);
+
+        const info = document.createElement("p");
+
+        info.textContent =
+            "المدير: " + (branch.manager_name || "-") +
+            " | الهاتف: " + (branch.manager_phone || "-");
+
+        box.appendChild(info);
+
+        const status = document.createElement("p");
+
+        const active = branch.is_active === true;
+
+        status.textContent = active ? "الحالة: نشط" : "الحالة: متوقف";
+
+        box.appendChild(status);
+
+        container.appendChild(box);
+
+    });
+
+}
+
+
+// CATEGORIES
 async function loadCategories(){
+
     const {data,error} = await db
         .from("inventory_categories")
         .select("*")
         .eq("is_active",true)
         .order("sort_order");
 
-    if(error) return;
+    if(error){
+        console.error(error);
+        return;
+    }
 
     const select = document.getElementById("categorySelect");
+
     select.innerHTML = "";
 
     (data || []).forEach(cat=>{
+
         const option = document.createElement("option");
+
         option.value = cat.id;
         option.textContent = cat.name;
+
         select.appendChild(option);
+
     });
+
 }
 
+
+// ADD CATEGORY
 async function addCategory(){
+
     const name = document.getElementById("categoryName").value.trim();
-    if(!name) return alert("اكتب اسم التصنيف");
+
+    if(!name){
+        return alert("اكتب اسم التصنيف");
+    }
 
     const {error} = await db
         .from("inventory_categories")
         .insert({name});
 
-    if(error) return alert(error.message);
+    if(error){
+        return alert(error.message);
+    }
 
     document.getElementById("categoryName").value = "";
+
     await loadCategories();
     await loadCatalog();
+
 }
 
-async function addItem(){
-    const category_id = document.getElementById("categorySelect").value;
-    const name = document.getElementById("itemName").value.trim();
-    const unit = document.getElementById("itemUnit").value.trim() || "قطعة";
 
-    if(!category_id || !name) return alert("أكمل البيانات");
+// ADD ITEM
+async function addItem(){
+
+    const category_id = document.getElementById("categorySelect").value;
+
+    const name = document.getElementById("itemName").value.trim();
+
+    const unit =
+        document.getElementById("itemUnit").value.trim() || "قطعة";
+
+    if(!category_id || !name){
+        return alert("أكمل البيانات");
+    }
 
     const {error} = await db
         .from("inventory_items")
-        .insert({category_id,name,unit});
+        .insert({
+            category_id,
+            name,
+            unit
+        });
 
-    if(error) return alert(error.message);
+    if(error){
+        return alert(error.message);
+    }
 
     document.getElementById("itemName").value = "";
     document.getElementById("itemUnit").value = "";
 
     await loadCatalog();
+
 }
 
+
+// LOAD CATALOG
 async function loadCatalog(){
+
     const {data,error} = await db
         .from("inventory_items")
         .select("id,name,unit,is_active,inventory_categories(name)")
@@ -521,46 +740,69 @@ async function loadCatalog(){
     const container = document.getElementById("catalogList");
 
     if(error){
+
         container.textContent = error.message;
         return;
+
     }
 
     container.innerHTML = "<h3>الأصناف الحالية</h3>";
 
     (data || []).forEach(item=>{
+
         const row = document.createElement("p");
+
         row.textContent =
-            item.inventory_categories?.name + " — " +
-            item.name + " (" + item.unit + ")";
+            (item.inventory_categories?.name || "بدون تصنيف") +
+            " — " +
+            item.name +
+            " (" + item.unit + ") ";
 
         const btn = document.createElement("button");
+
         btn.className = "danger";
+
         btn.textContent = item.is_active ? "أرشفة الصنف" : "الصنف مؤرشف";
 
         btn.disabled = !item.is_active;
 
         btn.onclick = async ()=>{
-            if(!confirm("هل تريد أرشفة الصنف؟")) return;
+
+            if(!confirm("هل تريد أرشفة الصنف؟")){
+                return;
+            }
 
             const {error} = await db
                 .from("inventory_items")
                 .update({is_active:false})
                 .eq("id",item.id);
 
-            if(error) alert(error.message);
+            if(error){
+                alert(error.message);
+            }
+
             await loadCatalog();
+
         };
 
         row.appendChild(btn);
         container.appendChild(row);
+
     });
+
 }
 
+
+// AUTH STATE
 db.auth.onAuthStateChange(async(event,session)=>{
+
     if(event === "SIGNED_OUT"){
         currentUser = null;
+        profile = null;
     }
+
 });
+
 </script>
 
 </body>
